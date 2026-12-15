@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Musikku</title>
-<meta name="claude:search" content="Pemutar musik sederhana untuk HP. Pilih file lagu dari perangkat, lalu putar dengan piringan hitam yang berputar, playlist, acak, ulangi, pencarian, equalizer 5 band dengan preset bass dan vokal, serta timer tidur 1 sampai 30 menit. Lagu bisa ditambahkan per folder dan dikelompokkan berdasarkan folder, dengan kontrol di notifikasi. Lagu tersimpan di browser. Mirip aplikasi music player offline.">
+<meta name="claude:search" content="Pemutar musik sederhana untuk HP. Pilih file lagu dari perangkat, lalu putar dengan piringan hitam yang berputar, playlist, acak, ulangi, pencarian, equalizer 5 band dengan preset bass dan vokal, serta timer tidur 1 sampai 30 menit. Lagu bisa ditambahkan per folder dan dikelompokkan berdasarkan folder, dengan kontrol di notifikasi. Lirik berjalan yang tersinkron dengan lagu, dari file .lrc atau pencarian online. Lagu tersimpan di browser. Mirip aplikasi music player offline.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101a2b">
 <link rel="manifest" href="manifest.webmanifest">
@@ -76,6 +76,16 @@ li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
 .folders{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;margin-bottom:6px}
 .folders button{white-space:nowrap}
 .folders .delf{color:var(--accent-text);border-color:var(--accent-text)}
+.lyr{position:relative;max-height:42vh;overflow-y:auto;text-align:center;padding:6px 4px;scroll-behavior:smooth}
+.lyr p{margin:0;padding:7px 4px;font-size:1.02rem;color:var(--muted);line-height:1.35;cursor:pointer;transition:color .2s}
+.lyr p.on{color:var(--accent-text);font-weight:800;font-size:1.15rem}
+.lyr.plain p{cursor:default}
+.lq{display:flex;gap:8px;margin-bottom:10px}
+.lq input{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.lq button{background:var(--accent);color:var(--on-accent);font-weight:600;padding:0 16px;border-radius:12px;min-height:44px}
+.lrow{display:flex;gap:8px;margin-bottom:8px}
+.lrow label,.lrow button{flex:1;padding:10px;border:1px solid var(--line);border-radius:12px;font-size:.88rem;font-weight:600;min-height:44px;display:grid;place-items:center;cursor:pointer;text-align:center}
+.lrow input{position:absolute;opacity:0;width:1px;height:1px}
 #msg{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .2s}
 #msg.show{opacity:1}
 </style>
@@ -84,7 +94,7 @@ li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
 <main>
 <header>
 <h1>Musikku</h1>
-<div class="acts"><label class="add">+ Lagu<input id="pick" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus" multiple></label><label class="add">+ Folder<input id="pickf" type="file" webkitdirectory multiple></label></div>
+<div class="acts"><label class="add">+ Lagu<input id="pick" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus,.lrc" multiple></label><label class="add">+ Folder<input id="pickf" type="file" webkitdirectory multiple></label></div>
 </header>
 
 <div class="disc" id="disc"></div>
@@ -99,7 +109,7 @@ li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
 <button id="rep" aria-label="Ulangi"><svg class="ic s" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 013-3h13M17 3l3 3-3 3M20 13v2a3 3 0 01-3 3H4M7 21l-3-3 3-3"/></svg><span class="badge" id="badge"></span></button>
 </div>
 
-<div class="tools"><button id="eqb" aria-expanded="false">Equalizer</button><button id="slb" aria-expanded="false">Timer tidur</button></div>
+<div class="tools"><button id="eqb" aria-expanded="false">Equalizer</button><button id="slb" aria-expanded="false">Timer tidur</button><button id="lyb" aria-expanded="false">Lirik</button></div>
 <section class="panel" id="eqp" hidden>
 <div class="chips" id="presets"></div>
 <div id="bands"></div>
@@ -111,6 +121,12 @@ li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
 <p class="note">Pilih 1 sampai 30 menit. Musik berhenti pelan-pelan saat waktu habis.</p>
 </section>
 
+<section class="panel" id="lyp" hidden>
+<div class="lq"><input id="lqi" type="search" placeholder="Artis dan judul lagu" aria-label="Cari lirik"><button id="lqb">Cari</button></div>
+<div class="lrow"><label>Pilih file .lrc<input id="lrcf" type="file" accept=".lrc,.txt,text/plain"></label><button id="lclr">Hapus lirik</button></div>
+<div class="lyr" id="lyr"></div>
+<p class="note" id="lnote"></p>
+</section>
 <div class="chips folders" id="folders"></div>
 <div class="bar"><input id="q" type="search" placeholder="Cari lagu" aria-label="Cari lagu"><span id="count"></span></div>
 <ul id="list"></ul>
@@ -123,6 +139,7 @@ const audio=new Audio();
 const IC={play:'<svg class="ic" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',pause:'<svg class="ic" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'};
 let db=null,songs=[],curId=null,shuffle=false,repeat=0,q='',dragging=false,t0;
 let curFolder='',playFolder='',delArm=0;
+let lines=[],lyIdx=-1;const tried=new Set();
 const fo=s=>s.folder||'Lainnya';
 
 const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -144,8 +161,13 @@ async function addFiles(files){
     songs.push(s);n++;
     if(db){try{await req(store('readwrite').put(s))}catch(e){}}
   }
+  let l=0;
+  for(const f of files.filter(f=>/\.lrc$/i.test(f.name))){
+    const b=f.name.replace(/\.[^.]+$/,''),t=songs.find(x=>x.name===b);
+    if(t){try{t.lrc=await f.text();t.lsrc='File '+f.name;await saveSong(t);l++}catch(e){}}
+  }
   render();
-  toast(n?n+' lagu ditambahkan':'File bukan musik');
+  toast(n||l?(n?n+' lagu ditambahkan':'')+(n&&l?', ':'')+(l?l+' lirik cocok':''):'File bukan musik');
 }
 
 async function del(id){
@@ -188,7 +210,7 @@ function art(){
 }
 function info(s){
   const m=s?meta(s):{t:'Belum ada lagu diputar',a:'Pilih lagu dari daftar'};
-  $('#title').textContent=m.t;$('#artist').textContent=m.a;
+  $('#title').textContent=m.t;$('#artist').textContent=m.a;showLyrics();
   if('mediaSession' in navigator){try{navigator.mediaSession.metadata=s?new MediaMetadata({title:m.t,artist:m.a,album:fo(s),artwork:art()}):null}catch(e){}}
 }
 function setPlaying(p){$('#play').innerHTML=p?IC.pause:IC.play;$('#play').setAttribute('aria-label',p?'Jeda':'Putar');$('#disc').classList.toggle('on',p);if('mediaSession' in navigator)navigator.mediaSession.playbackState=p?'playing':'paused'}
@@ -257,11 +279,12 @@ if('mediaSession' in navigator){
 
 /* panel */
 function panel(which){
-  const a={eq:['#eqb','#eqp'],sl:['#slb','#slp']};
+  const a={eq:['#eqb','#eqp'],sl:['#slb','#slp'],ly:['#lyb','#lyp']};
   for(const k in a){const open=k===which&&$(a[k][1]).hidden;$(a[k][1]).hidden=!open;$(a[k][0]).classList.toggle('on',open);$(a[k][0]).setAttribute('aria-expanded',open)}
 }
 $('#eqb').onclick=()=>panel('eq');
 $('#slb').onclick=()=>panel('sl');
+$('#lyb').onclick=()=>{panel('ly');lyOpen()};
 
 /* equalizer */
 const BANDS=[[60,'60'],[230,'230'],[910,'910'],[3600,'3,6k'],[14000,'14k']];
@@ -326,6 +349,77 @@ $('#slgo').onclick=()=>sleepEnd?sleepStop('Timer dibatalkan'):sleepStart();
 audio.addEventListener('timeupdate',checkSleep);
 
 audio.addEventListener('timeupdate',()=>{if('mediaSession' in navigator&&isFinite(audio.duration)){try{navigator.mediaSession.setPositionState({duration:audio.duration,playbackRate:1,position:Math.min(audio.currentTime,audio.duration)})}catch(e){}}});
+
+/* lirik berjalan */
+const curSong=()=>songs.find(x=>x.id===curId);
+const cleanQ=n=>n.replace(/\[[^\]]*\]|\([^)]*\)/g,' ').replace(/_+/g,' ').replace(/\s+/g,' ').trim();
+async function saveSong(s){if(!db)return;const c={...s};delete c.url;try{await req(store('readwrite').put(c))}catch(e){}}
+function parseLrc(t){
+  const out=[];
+  for(const ln of t.split(/\r?\n/)){
+    const m=[...ln.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];
+    if(!m.length)continue;
+    const txt=ln.replace(/\[[^\]]*\]/g,'').trim();
+    for(const x of m)out.push({t:+x[1]*60+parseFloat(x[2].replace(':','.')),s:txt});
+  }
+  return out.sort((a,b)=>a.t-b.t);
+}
+function showLyrics(){
+  const s=curSong(),box=$('#lyr'),note=$('#lnote');
+  lines=[];lyIdx=-1;box.className='lyr plain';note.textContent='';
+  if(!s){box.innerHTML='<p>Putar lagu dulu.</p>';return}
+  const qi=$('#lqi');if(qi.dataset.for!==s.id){qi.value=cleanQ(s.name);qi.dataset.for=s.id}
+  if(!s.lrc){box.innerHTML='<p>Belum ada lirik. Ketuk Cari atau pilih file .lrc.</p>';return}
+  lines=parseLrc(s.lrc);
+  if(lines.length){box.className='lyr';box.innerHTML=lines.map((l,i)=>'<p data-i="'+i+'">'+esc(l.s||'\u266a')+'</p>').join('')}
+  else box.innerHTML=s.lrc.split(/\r?\n/).map(l=>'<p>'+esc(l)+'</p>').join('');
+  note.textContent=s.lsrc||'';
+  syncLy(true);
+}
+function syncLy(force){
+  if(!lines.length||$('#lyp').hidden)return;
+  const t=audio.currentTime+0.3;let i=-1;
+  for(let k=0;k<lines.length&&lines[k].t<=t;k++)i=k;
+  if(i===lyIdx&&!force)return;
+  lyIdx=i;
+  const box=$('#lyr'),ps=box.children;
+  for(let k=0;k<ps.length;k++)ps[k].classList.toggle('on',k===i);
+  if(i>=0)box.scrollTop=ps[i].offsetTop-box.clientHeight/2+ps[i].clientHeight/2;
+}
+async function lySearch(){
+  const s=curSong(),q=$('#lqi').value.trim(),note=$('#lnote');
+  if(!s){toast('Putar lagu dulu');return}
+  if(!q)return;
+  note.textContent='Mencari lirik...';
+  try{
+    const r=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent(q));
+    if(!r.ok)throw 0;
+    const arr=await r.json(),d=isFinite(audio.duration)?audio.duration:0;
+    const sc=x=>(x.syncedLyrics?0:100)+(d?Math.abs((x.duration||0)-d):0);
+    const c=arr.filter(x=>x.syncedLyrics||x.plainLyrics).sort((a,b)=>sc(a)-sc(b))[0];
+    if(!c){note.textContent='Lirik tidak ditemukan. Coba ubah kata kunci.';return}
+    s.lrc=c.syncedLyrics||c.plainLyrics;
+    s.lsrc=c.artistName+' - '+c.trackName+(c.syncedLyrics?'':' (tanpa waktu)');
+    await saveSong(s);showLyrics();
+  }catch(e){note.textContent='Gagal mencari. Cek internet, atau pilih file .lrc.'}
+}
+function lyOpen(){
+  if($('#lyp').hidden)return;
+  showLyrics();
+  const s=curSong();
+  if(s&&!s.lrc&&!tried.has(s.id)&&navigator.onLine){tried.add(s.id);lySearch()}
+}
+$('#lqb').onclick=lySearch;
+$('#lqi').onkeydown=e=>{if(e.key==='Enter')lySearch()};
+$('#lyr').onclick=e=>{const p=e.target.closest('p[data-i]');if(p&&lines[+p.dataset.i])audio.currentTime=lines[+p.dataset.i].t};
+$('#lrcf').onchange=async e=>{
+  const f=e.target.files[0],s=curSong();e.target.value='';
+  if(!s){toast('Putar lagu dulu');return}
+  if(!f)return;
+  try{s.lrc=await f.text();s.lsrc='File '+f.name;await saveSong(s);showLyrics()}catch(x){toast('Gagal membaca file')}
+};
+$('#lclr').onclick=async()=>{const s=curSong();if(!s||!s.lrc)return;delete s.lrc;delete s.lsrc;await saveSong(s);showLyrics()};
+audio.addEventListener('timeupdate',()=>syncLy());
 
 buildEQ();syncEQ();sleepUI();
 
